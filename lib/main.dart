@@ -3,6 +3,10 @@ import 'dart:ffi';
 import 'package:material_ui/material_ui.dart';
 
 import 'native/morse_converter.dart';
+import 'ui/app_settings.dart';
+import 'ui/input_mode.dart';
+import 'ui/playback_mode.dart';
+import 'ui/settings_sheet.dart';
 
 void main() {
   runApp(const MyApp());
@@ -15,13 +19,13 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Morse Converter',
-      theme: ThemeData(
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
-      ),
+      theme: ThemeData(colorScheme: .fromSeed(seedColor: Colors.deepPurple)),
       home: const MorseHomePage(title: 'Morse Converter'),
     );
   }
 }
+
+enum _Mode { input, playback }
 
 class MorseHomePage extends StatefulWidget {
   const MorseHomePage({super.key, required this.title});
@@ -33,13 +37,10 @@ class MorseHomePage extends StatefulWidget {
 }
 
 class _MorseHomePageState extends State<MorseHomePage> {
-  final _input = TextEditingController();
+  final _settings = AppSettings();
   MorseConverter? _converter;
   String? _loadError;
-  MorseLanguage _language = MorseLanguage.english;
-  bool _encodeMode = true;
-  String _result = '';
-  String? _error;
+  _Mode _mode = _Mode.input;
 
   @override
   void initState() {
@@ -62,26 +63,10 @@ class _MorseHomePageState extends State<MorseHomePage> {
     }
   }
 
-  void _convert() {
-    final converter = _converter;
-    if (converter == null) return;
-    setState(() {
-      try {
-        _result = _encodeMode
-            ? converter.encode(_input.text, _language)
-            : converter.decode(_input.text, _language);
-        _error = null;
-      } catch (e) {
-        _result = '';
-        _error = '$e';
-      }
-    });
-  }
-
   @override
   void dispose() {
     _converter?.dispose();
-    _input.dispose();
+    _settings.dispose();
     super.dispose();
   }
 
@@ -91,12 +76,19 @@ class _MorseHomePageState extends State<MorseHomePage> {
       appBar: AppBar(
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
         title: Text(widget.title),
+        actions: [
+          IconButton(
+            tooltip: '설정',
+            icon: const Icon(Icons.settings),
+            onPressed: () => showSettingsSheet(context, _settings),
+          ),
+        ],
       ),
-      body: _buildBody(context),
+      body: _buildBody(),
     );
   }
 
-  Widget _buildBody(BuildContext context) {
+  Widget _buildBody() {
     if (_loadError != null) {
       return Center(
         child: Padding(
@@ -105,48 +97,59 @@ class _MorseHomePageState extends State<MorseHomePage> {
         ),
       );
     }
-    if (_converter == null) {
+    final converter = _converter;
+    if (converter == null) {
       return const Center(child: CircularProgressIndicator());
     }
-    final theme = Theme.of(context);
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        SegmentedButton<MorseLanguage>(
-          segments: const [
-            ButtonSegment(value: MorseLanguage.english, label: Text('영어')),
-            ButtonSegment(value: MorseLanguage.korean, label: Text('한국어')),
-          ],
-          selected: {_language},
-          onSelectionChanged: (s) => setState(() => _language = s.first),
-        ),
-        const SizedBox(height: 12),
-        SegmentedButton<bool>(
-          segments: const [
-            ButtonSegment(value: true, label: Text('인코딩')),
-            ButtonSegment(value: false, label: Text('디코딩')),
-          ],
-          selected: {_encodeMode},
-          onSelectionChanged: (s) => setState(() => _encodeMode = s.first),
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _input,
-          minLines: 2,
-          maxLines: 6,
-          decoration: InputDecoration(
-            border: const OutlineInputBorder(),
-            labelText: _encodeMode ? '텍스트 입력' : '모스 부호 입력',
+    return ListenableBuilder(
+      listenable: _settings,
+      builder: (context, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: SegmentedButton<_Mode>(
+                    segments: const [
+                      ButtonSegment(value: _Mode.input, label: Text('입력')),
+                      ButtonSegment(value: _Mode.playback, label: Text('재생')),
+                    ],
+                    selected: {_mode},
+                    onSelectionChanged: (s) => setState(() => _mode = s.first),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                SegmentedButton<MorseLanguage>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(
+                      value: MorseLanguage.english,
+                      label: Text('EN'),
+                    ),
+                    ButtonSegment(
+                      value: MorseLanguage.korean,
+                      label: Text('한'),
+                    ),
+                  ],
+                  selected: {_settings.language},
+                  onSelectionChanged: (s) => _settings.language = s.first,
+                ),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
-        FilledButton(onPressed: _convert, child: const Text('변환')),
-        const SizedBox(height: 16),
-        if (_error != null)
-          Text(_error!, style: TextStyle(color: theme.colorScheme.error))
-        else
-          SelectableText(_result, style: theme.textTheme.titleMedium),
-      ],
+          Expanded(
+            child: IndexedStack(
+              index: _mode.index,
+              children: [
+                InputMode(converter: converter, settings: _settings),
+                PlaybackMode(converter: converter, settings: _settings),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
