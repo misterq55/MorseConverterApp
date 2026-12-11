@@ -104,6 +104,18 @@ class _SettingsSheet extends StatelessWidget {
                   ? (v) => settings.inputGapPercent = v.round()
                   : null,
             ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('입력 소리'),
+              value: settings.inputSound,
+              onChanged: (v) => settings.inputSound = v,
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('입력 진동'),
+              value: settings.inputVibration,
+              onChanged: (v) => settings.inputVibration = v,
+            ),
           ],
         ),
       ),

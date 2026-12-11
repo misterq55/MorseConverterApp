@@ -148,7 +148,11 @@ class _MorseHomePageState extends State<MorseHomePage> {
             child: IndexedStack(
               index: _mode.index,
               children: [
-                InputMode(converter: converter, settings: _settings),
+                InputMode(
+                  converter: converter,
+                  settings: _settings,
+                  active: _mode == _Mode.input,
+                ),
                 PlaybackMode(
                   converter: converter,
                   settings: _settings,

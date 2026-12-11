@@ -7,15 +7,23 @@ import 'package:material_ui/material_ui.dart';
 import '../morse/morse_buffer.dart';
 import '../morse/morse_decoding.dart';
 import '../morse/morse_keyer.dart';
+import '../morse/morse_units.dart';
 import '../native/morse_converter.dart';
+import '../output/morse_output.dart';
 import 'app_settings.dart';
 
 /// Input mode: key Morse code by touch and see it decoded live.
 class InputMode extends StatefulWidget {
-  const InputMode({super.key, required this.converter, required this.settings});
+  const InputMode({
+    super.key,
+    required this.converter,
+    required this.settings,
+    this.active = true,
+  });
 
   final MorseConverter converter;
   final AppSettings settings;
+  final bool active;
 
   @override
   State<InputMode> createState() => _InputModeState();
@@ -24,7 +32,11 @@ class InputMode extends StatefulWidget {
 class _InputModeState extends State<InputMode> {
   final _buffer = MorseBuffer();
   final _clock = Stopwatch()..start();
+  final _inputTone = const PlatformMorseInputTone();
   late final MorseKeyer _keyer;
+  late final AppLifecycleListener _lifecycle;
+  late KeyInputMethod _inputMethod;
+  bool _toneRequested = false;
   Timer? _idleTimer;
   int? _activePointer;
   String? _pressedSymbol;
@@ -34,6 +46,7 @@ class _InputModeState extends State<InputMode> {
   @override
   void initState() {
     super.initState();
+    _inputMethod = _settings.inputMethod;
     _keyer = MorseKeyer(
       buffer: _buffer,
       timing: _settings.timing,
@@ -41,29 +54,69 @@ class _InputModeState extends State<InputMode> {
       autoCommit: _settings.autoCommit,
     );
     _settings.addListener(_onSettingsChanged);
+    _lifecycle = AppLifecycleListener(onInactive: _onInactive);
+  }
+
+  @override
+  void didUpdateWidget(InputMode oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.active && oldWidget.active && _cancelPress()) {
+      _scheduleIdle();
+    }
   }
 
   @override
   void dispose() {
     _settings.removeListener(_onSettingsChanged);
+    _lifecycle.dispose();
     _idleTimer?.cancel();
+    _stopTone();
     super.dispose();
   }
 
   void _onSettingsChanged() {
-    if (_keyer.language != _settings.language) {
-      _keyer
-        ..cancelPress()
-        ..clear();
-      _activePointer = null;
-      _pressedSymbol = null;
+    final languageChanged = _keyer.language != _settings.language;
+    if (languageChanged || _inputMethod != _settings.inputMethod) {
+      _cancelPress();
     }
+    if (languageChanged) _keyer.clear();
+    if (!_settings.inputSound) _stopTone();
+    _inputMethod = _settings.inputMethod;
     _keyer
       ..timing = _settings.timing
       ..language = _settings.language
       ..autoCommit = _settings.autoCommit;
     _scheduleIdle();
     setState(() {});
+  }
+
+  void _onInactive() {
+    if (!_cancelPress()) return;
+    _scheduleIdle();
+    setState(() {});
+  }
+
+  bool _cancelPress() {
+    _stopTone();
+    if (_activePointer == null) return false;
+    _keyer.cancelPress();
+    _activePointer = null;
+    _pressedSymbol = null;
+    return true;
+  }
+
+  void _startFeedback({Duration? toneDuration}) {
+    if (_settings.inputSound) {
+      _toneRequested = true;
+      unawaited(_inputTone.start(duration: toneDuration));
+    }
+    if (_settings.inputVibration) unawaited(HapticFeedback.lightImpact());
+  }
+
+  void _stopTone() {
+    if (!_toneRequested) return;
+    _toneRequested = false;
+    unawaited(_inputTone.stop());
   }
 
   void _scheduleIdle() {
@@ -80,10 +133,11 @@ class _InputModeState extends State<InputMode> {
   }
 
   void _onKeyDown(PointerDownEvent event) {
-    if (_activePointer != null) return;
+    if (!widget.active || _activePointer != null) return;
     _activePointer = event.pointer;
     _idleTimer?.cancel();
     _keyer.keyDown(_clock.elapsed);
+    _startFeedback();
     setState(() => _pressedSymbol = 'key');
   }
 
@@ -95,21 +149,28 @@ class _InputModeState extends State<InputMode> {
     } else {
       _keyer.keyUp(_clock.elapsed);
     }
+    _stopTone();
     _scheduleIdle();
     setState(() => _pressedSymbol = null);
   }
 
   void _onSymbolDown(PointerDownEvent event, String symbol) {
-    if (_activePointer != null) return;
+    if (!widget.active || _activePointer != null) return;
     _activePointer = event.pointer;
     _idleTimer?.cancel();
     _keyer.addSymbol(symbol, _clock.elapsed);
+    _startFeedback(
+      toneDuration: _settings.timing.units(
+        symbol == '.' ? MorseUnits.dot : MorseUnits.dash,
+      ),
+    );
     setState(() => _pressedSymbol = symbol);
   }
 
   void _onSymbolUp(PointerEvent event) {
     if (event.pointer != _activePointer) return;
     _activePointer = null;
+    if (event is PointerCancelEvent) _stopTone();
     _scheduleIdle();
     setState(() => _pressedSymbol = null);
   }
@@ -242,7 +303,7 @@ class _InputModeState extends State<InputMode> {
           ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-          child: _settings.inputMethod == KeyInputMethod.singleKey
+          child: _inputMethod == KeyInputMethod.singleKey
               ? Center(
                   child: _KeyButton(
                     size: 200,

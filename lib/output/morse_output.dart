@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+const _channel = MethodChannel('morse_converter/output');
+
 enum MorseOutputKind { sound, vibration, screen, torch }
 
 /// Outputs driven by platform code. The screen flash is drawn by Flutter.
@@ -8,8 +10,7 @@ abstract interface class MorseOutputDevice {
   /// Output kinds this device can play, including the screen.
   Future<Set<MorseOutputKind>> available();
 
-  /// Starts [pattern] (on, off, on, ...) on the given non-screen outputs and
-  /// keeps the screen awake.
+  /// Starts [pattern] (on, off, on, ...) on the given non-screen outputs.
   Future<void> play(List<Duration> pattern, Set<MorseOutputKind> outputs);
 
   /// Called when the pattern has ended; buffered sound may still drain.
@@ -21,8 +22,6 @@ abstract interface class MorseOutputDevice {
 
 class PlatformMorseOutput implements MorseOutputDevice {
   const PlatformMorseOutput();
-
-  static const _channel = MethodChannel('morse_converter/output');
 
   @override
   Future<Set<MorseOutputKind>> available() async {
@@ -58,14 +57,25 @@ class PlatformMorseOutput implements MorseOutputDevice {
 
   @override
   Future<void> stop() => _invoke('stop');
+}
 
-  Future<void> _invoke(String method, [Object? arguments]) async {
-    try {
-      await _channel.invokeMethod<void>(method, arguments);
-    } on MissingPluginException {
-      // No platform outputs (tests, unsupported platforms).
-    } on PlatformException catch (e) {
-      debugPrint('Morse output $method failed: $e');
-    }
+class PlatformMorseInputTone {
+  const PlatformMorseInputTone();
+
+  /// Omitting [duration] sustains the tone until [stop].
+  Future<void> start({Duration? duration}) => _invoke('startInputTone', {
+    if (duration != null) 'durationMs': duration.inMilliseconds,
+  });
+
+  Future<void> stop() => _invoke('stopInputTone');
+}
+
+Future<void> _invoke(String method, [Object? arguments]) async {
+  try {
+    await _channel.invokeMethod<void>(method, arguments);
+  } on MissingPluginException {
+    // No platform outputs (tests, unsupported platforms).
+  } on PlatformException catch (e) {
+    debugPrint('Morse output $method failed: $e');
   }
 }

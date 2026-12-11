@@ -10,6 +10,7 @@ import android.media.AudioTrack
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -37,6 +38,8 @@ class MorseOutput(private val activity: Activity, messenger: BinaryMessenger) :
     private val torchId: String? = findTorch()
     private val torchThread = HandlerThread("MorseTorch").apply { start() }
     private val torchHandler = Handler(torchThread.looper)
+    private val inputTone = InputTone()
+    private var activityResumed = false
     private var tone: ToneThread? = null
 
     init {
@@ -71,12 +74,28 @@ class MorseOutput(private val activity: Activity, messenger: BinaryMessenger) :
                 stop()
                 result.success(null)
             }
+            "startInputTone" -> {
+                if (activityResumed) {
+                    inputTone.start(call.argument<Number>("durationMs")?.toLong())
+                }
+                result.success(null)
+            }
+            "stopInputTone" -> {
+                inputTone.stop()
+                result.success(null)
+            }
             else -> result.notImplemented()
         }
     }
 
+    fun setActivityResumed(resumed: Boolean) {
+        activityResumed = resumed
+        if (!resumed) inputTone.stop()
+    }
+
     fun dispose() {
         channel.setMethodCallHandler(null)
+        inputTone.dispose()
         stop()
         torchThread.quitSafely()
     }
@@ -153,6 +172,48 @@ class MorseOutput(private val activity: Activity, messenger: BinaryMessenger) :
         null
     }
 
+    private class InputTone {
+        private val handler = Handler(Looper.getMainLooper())
+        private val stopCallback = Runnable { stop() }
+        private var track: AudioTrack? = null
+
+        fun start(durationMs: Long?) {
+            require(durationMs == null || durationMs > 0) { "Input tone duration must be positive" }
+            stop()
+            val player = track ?: buildTrack().also { track = it }
+            check(player.reloadStaticData() == AudioTrack.SUCCESS) { "Could not rewind input tone" }
+            check(player.setLoopPoints(0, LOOP_FRAMES, -1) == AudioTrack.SUCCESS) {
+                "Could not loop input tone"
+            }
+            player.play()
+            if (durationMs != null) handler.postDelayed(stopCallback, durationMs)
+        }
+
+        fun stop() {
+            handler.removeCallbacks(stopCallback)
+            val player = track ?: return
+            if (player.playState == AudioTrack.PLAYSTATE_PLAYING) player.pause()
+        }
+
+        fun dispose() {
+            handler.removeCallbacks(stopCallback)
+            track?.release()
+            track = null
+        }
+
+        private fun buildTrack(): AudioTrack {
+            val pcm = ShortArray(LOOP_FRAMES) { toneSample(it) }
+            val player = buildToneTrack(pcm.size * Short.SIZE_BYTES, AudioTrack.MODE_STATIC)
+            try {
+                check(player.write(pcm, 0, pcm.size) == pcm.size) { "Could not load input tone" }
+                return player
+            } catch (e: IllegalStateException) {
+                player.release()
+                throw e
+            }
+        }
+    }
+
     /** Streams a sine tone for the on parts and silence for the off parts. */
     private class ToneThread(private val pattern: LongArray) : Thread("MorseTone") {
         @Volatile private var running = true
@@ -164,23 +225,7 @@ class MorseOutput(private val activity: Activity, messenger: BinaryMessenger) :
                 AudioFormat.CHANNEL_OUT_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
             )
-            track = AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build(),
-                )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setSampleRate(SAMPLE_RATE)
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .build(),
-                )
-                .setBufferSizeInBytes(bufferSize)
-                .setTransferMode(AudioTrack.MODE_STREAM)
-                .build()
+            track = buildToneTrack(bufferSize, AudioTrack.MODE_STREAM)
         }
 
         fun cancel() {
@@ -228,8 +273,7 @@ class MorseOutput(private val activity: Activity, messenger: BinaryMessenger) :
         private fun sample(index: Int, total: Int): Short {
             // Short fades avoid clicks at the start and end of each beep.
             val fade = min(1.0, min(index, total - index).toDouble() / FADE_SAMPLES)
-            val value = sin(2 * PI * TONE_HZ * index / SAMPLE_RATE) * fade * VOLUME
-            return (value * Short.MAX_VALUE).toInt().toShort()
+            return toneSample(index, fade)
         }
     }
 
@@ -237,8 +281,34 @@ class MorseOutput(private val activity: Activity, messenger: BinaryMessenger) :
         const val TAG = "MorseOutput"
         const val SAMPLE_RATE = 44100
         const val TONE_HZ = 700.0
+        // 20 ms fits 14 complete 700 Hz cycles, so the loop has no seam.
+        const val LOOP_FRAMES = SAMPLE_RATE / 50
         const val VOLUME = 0.6
         const val FADE_SAMPLES = SAMPLE_RATE * 5 / 1000
         const val CHUNK_SAMPLES = 1024
+
+        fun buildToneTrack(bufferSize: Int, mode: Int): AudioTrack =
+            AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build(),
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setSampleRate(SAMPLE_RATE)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build(),
+                )
+                .setBufferSizeInBytes(bufferSize)
+                .setTransferMode(mode)
+                .build()
+
+        fun toneSample(index: Int, gain: Double = 1.0): Short {
+            val value = sin(2 * PI * TONE_HZ * index / SAMPLE_RATE) * gain * VOLUME
+            return (value * Short.MAX_VALUE).toInt().toShort()
+        }
     }
 }

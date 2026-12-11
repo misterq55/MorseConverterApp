@@ -17,6 +17,8 @@ class AppSettings extends ChangeNotifier {
   static const _wpmKey = 'morse.wpm';
   static const _gapKey = 'morse.inputGapPercent';
   static const _inputMethodKey = 'morse.inputMethod';
+  static const _inputSoundKey = 'morse.inputSound';
+  static const _inputVibrationKey = 'morse.inputVibration';
   static const _autoCommitKey = 'morse.autoCommit';
   static const _languageKey = 'morse.language';
   static const _outputWpmKey = 'morse.outputWpm';
@@ -27,6 +29,8 @@ class AppSettings extends ChangeNotifier {
     _outputsKey,
     _gapKey,
     _inputMethodKey,
+    _inputSoundKey,
+    _inputVibrationKey,
     _autoCommitKey,
     _languageKey,
   };
@@ -47,6 +51,8 @@ class AppSettings extends ChangeNotifier {
 
   MorseTiming _timing = const MorseTiming();
   KeyInputMethod _inputMethod = KeyInputMethod.singleKey;
+  bool _inputSound = true;
+  bool _inputVibration = true;
   bool _autoCommit = true;
   MorseLanguage _language = MorseLanguage.english;
   int _outputWpm = MorseTiming.defaultWpm;
@@ -88,6 +94,10 @@ class AppSettings extends ChangeNotifier {
     );
     settings._inputMethod =
         _inputMethodsById[methodId] ?? settings._inputMethod;
+    settings._inputSound =
+        _read<bool>(values, _inputSoundKey) ?? settings._inputSound;
+    settings._inputVibration =
+        _read<bool>(values, _inputVibrationKey) ?? settings._inputVibration;
     settings._autoCommit =
         _read<bool>(values, _autoCommitKey) ?? settings._autoCommit;
     settings._language = _languagesById[languageId] ?? settings._language;
@@ -135,6 +145,8 @@ class AppSettings extends ChangeNotifier {
 
   MorseTiming get timing => _timing;
   KeyInputMethod get inputMethod => _inputMethod;
+  bool get inputSound => _inputSound;
+  bool get inputVibration => _inputVibration;
   bool get autoCommit => _autoCommit;
   MorseLanguage get language => _language;
 
@@ -162,6 +174,20 @@ class AppSettings extends ChangeNotifier {
     if (value == _inputMethod) return;
     _inputMethod = value;
     _save((store) => store.setString(_inputMethodKey, value.name));
+    notifyListeners();
+  }
+
+  set inputSound(bool value) {
+    if (value == _inputSound) return;
+    _inputSound = value;
+    _save((store) => store.setBool(_inputSoundKey, value));
+    notifyListeners();
+  }
+
+  set inputVibration(bool value) {
+    if (value == _inputVibration) return;
+    _inputVibration = value;
+    _save((store) => store.setBool(_inputVibrationKey, value));
     notifyListeners();
   }
 

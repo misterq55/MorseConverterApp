@@ -10,11 +10,15 @@ void main() {
     final preferences = _MemoryPreferences();
     final settings = await AppSettings.load(preferences: preferences);
     expect(settings.language, MorseLanguage.english);
+    expect(settings.inputSound, isTrue);
+    expect(settings.inputVibration, isTrue);
     settings
       ..wpm = 11
       ..wpm = 16
       ..inputGapPercent = 150
       ..inputMethod = KeyInputMethod.twoButtons
+      ..inputSound = false
+      ..inputVibration = false
       ..autoCommit = false
       ..language = MorseLanguage.korean
       ..outputWpm = 20
@@ -28,6 +32,8 @@ void main() {
     expect(restored.timing.wpm, 16);
     expect(restored.timing.inputGapPercent, 150);
     expect(restored.inputMethod, KeyInputMethod.twoButtons);
+    expect(restored.inputSound, isFalse);
+    expect(restored.inputVibration, isFalse);
     expect(restored.autoCommit, isFalse);
     expect(restored.language, MorseLanguage.korean);
     expect(restored.outputWpm, 20);
@@ -44,6 +50,8 @@ void main() {
         'morse.wpm': -1,
         'morse.inputGapPercent': '150',
         'morse.inputMethod': 'unknown',
+        'morse.inputSound': 'off',
+        'morse.inputVibration': false,
         'morse.autoCommit': false,
         'morse.language': 'unsupported',
         'morse.outputWpm': 31,
@@ -55,6 +63,8 @@ void main() {
     expect(settings.timing.wpm, MorseTiming.defaultWpm);
     expect(settings.timing.inputGapPercent, MorseTiming.defaultInputGapPercent);
     expect(settings.inputMethod, KeyInputMethod.singleKey);
+    expect(settings.inputSound, isTrue);
+    expect(settings.inputVibration, isFalse);
     expect(settings.autoCommit, isFalse);
     expect(settings.language, MorseLanguage.english);
     expect(settings.outputWpm, MorseTiming.defaultWpm);

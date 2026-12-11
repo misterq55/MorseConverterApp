@@ -11,6 +11,16 @@ class MainActivity : FlutterActivity() {
         output = MorseOutput(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 
+    override fun onResume() {
+        super.onResume()
+        output?.setActivityResumed(true)
+    }
+
+    override fun onPause() {
+        output?.setActivityResumed(false)
+        super.onPause()
+    }
+
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         output?.dispose()
         output = null
