@@ -12,7 +12,9 @@ String decodeBuffer(
   String invalidMark = '?',
 }) {
   String decodeGroup(List<String> letters) {
-    final morse = letters.map(MorseBuffer.formatLetter).join('   ');
+    final morse = letters
+        .map(MorseBuffer.formatLetter)
+        .join(MorseBuffer.gapAfter(null, language));
     try {
       final text = decode(morse);
       return text.trim().isEmpty ? invalidMark : text;
@@ -25,7 +27,7 @@ String decodeBuffer(
       .words(language)
       .map((word) => word.map(decodeGroup).join())
       .join(' ');
-  return buffer.trailingBreak == MorseBreak.word && text.isNotEmpty
+  return buffer.lastCommittedBreak == MorseBreak.word && text.isNotEmpty
       ? '$text '
       : text;
 }

@@ -8,19 +8,23 @@ import 'ui/input_mode.dart';
 import 'ui/playback_mode.dart';
 import 'ui/settings_sheet.dart';
 
-void main() {
-  runApp(const MyApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final settings = await AppSettings.load();
+  runApp(MyApp(settings: settings));
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, required this.settings});
+
+  final AppSettings settings;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Morse Converter',
       theme: ThemeData(colorScheme: .fromSeed(seedColor: Colors.deepPurple)),
-      home: const MorseHomePage(title: 'Morse Converter'),
+      home: MorseHomePage(title: 'Morse Converter', settings: settings),
     );
   }
 }
@@ -28,16 +32,17 @@ class MyApp extends StatelessWidget {
 enum _Mode { input, playback }
 
 class MorseHomePage extends StatefulWidget {
-  const MorseHomePage({super.key, required this.title});
+  const MorseHomePage({super.key, required this.title, required this.settings});
 
   final String title;
+  final AppSettings settings;
 
   @override
   State<MorseHomePage> createState() => _MorseHomePageState();
 }
 
 class _MorseHomePageState extends State<MorseHomePage> {
-  final _settings = AppSettings();
+  AppSettings get _settings => widget.settings;
   MorseConverter? _converter;
   String? _loadError;
   _Mode _mode = _Mode.input;

@@ -152,12 +152,27 @@ class _InputModeState extends State<InputMode> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text(
-                decoded.isEmpty ? '키를 눌러 입력하세요' : decoded,
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  color: decoded.isEmpty ? theme.colorScheme.outline : null,
+              if (decoded.isEmpty)
+                Text(
+                  '키를 눌러 입력하세요',
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                    color: theme.colorScheme.outline,
+                  ),
+                )
+              else
+                Text.rich(
+                  TextSpan(
+                    text: decoded,
+                    children: [
+                      // Cursor makes a trailing word space visible.
+                      TextSpan(
+                        text: '|',
+                        style: TextStyle(color: theme.colorScheme.outline),
+                      ),
+                    ],
+                  ),
+                  style: theme.textTheme.headlineMedium,
                 ),
-              ),
               const SizedBox(height: 12),
               Text.rich(
                 TextSpan(
@@ -168,7 +183,12 @@ class _InputModeState extends State<InputMode> {
                     TextSpan(text: committedMorse),
                     if (current.isNotEmpty) ...[
                       if (committedMorse.isNotEmpty)
-                        const TextSpan(text: '   '),
+                        TextSpan(
+                          text: MorseBuffer.gapAfter(
+                            _buffer.lastCommittedBreak,
+                            language,
+                          ),
+                        ),
                       TextSpan(
                         text: MorseBuffer.formatLetter(current),
                         style: TextStyle(
@@ -378,10 +398,9 @@ class _DebugPanel extends StatelessWidget {
               }}';
     final bounds = [
       '점/선 ${_ms(t.units(t.dotDashBoundaryUnits))}',
-      '글자 ${_ms(t.units(t.letterGapBoundaryUnits))}',
-      if (language == MorseLanguage.korean)
-        '음절 ${_ms(t.units(t.syllableGapBoundaryUnits))}',
-      '띄어쓰기 ${_ms(t.units(t.wordGapBoundaryUnits(language)))}',
+      '글자 ${_ms(t.letterGapBoundary)}',
+      if (language == MorseLanguage.korean) '음절 ${_ms(t.syllableGapBoundary)}',
+      '띄어쓰기 ${_ms(t.wordGapBoundary)}',
     ].join(' · ');
     final style = Theme.of(context).textTheme.bodySmall
         ?.copyWith(fontFamily: 'monospace');

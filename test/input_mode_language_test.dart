@@ -35,11 +35,11 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('글자 확정'));
     await tester.pump();
-    expect(find.text('decoded:.'), findsOneWidget);
+    expect(find.text('decoded:.|'), findsOneWidget);
 
-    settings.wpm = 10;
+    settings.wpm = 11;
     await tester.pump();
-    expect(find.text('decoded:.'), findsOneWidget);
+    expect(find.text('decoded:.|'), findsOneWidget);
 
     settings.inputMethod = KeyInputMethod.singleKey;
     await tester.pump();
@@ -61,6 +61,6 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('자모 확정'));
     await tester.pump();
-    expect(find.text('decoded:.'), findsOneWidget);
+    expect(find.text('decoded:.|'), findsOneWidget);
   });
 }

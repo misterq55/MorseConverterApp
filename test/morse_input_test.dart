@@ -21,7 +21,7 @@ Duration press(MorseKeyer k, Duration at, int hold) {
 void main() {
   group('MorseTiming', () {
     test('12 WPM gives a 100ms unit', () {
-      const t = MorseTiming();
+      const t = MorseTiming(wpm: 12);
       expect(t.unit, ms(100));
       expect(t.units(2), ms(200));
       expect(t.toUnits(ms(250)), 2.5);
@@ -30,6 +30,16 @@ void main() {
     test('wpm is clamped to range', () {
       expect(const MorseTiming().copyWith(wpm: 100).wpm, MorseTiming.maxWpm);
       expect(const MorseTiming().copyWith(wpm: 1).wpm, MorseTiming.minWpm);
+    });
+
+    test('default boundaries use the unscaled gaps', () {
+      const t = MorseTiming();
+      expect(t.wpm, 10);
+      expect(t.inputGapPercent, 100);
+      expect(t.dotDashBoundaryUnits, 2);
+      expect(t.letterGapBoundary, ms(360));
+      expect(t.syllableGapBoundary, ms(600));
+      expect(t.wordGapBoundary, ms(840));
     });
   });
 
@@ -107,7 +117,7 @@ void main() {
       buffer = MorseBuffer();
       return MorseKeyer(
         buffer: buffer,
-        timing: const MorseTiming(),
+        timing: const MorseTiming(wpm: 12, inputGapPercent: 100),
         language: language,
         autoCommit: auto,
       );
@@ -132,42 +142,42 @@ void main() {
     test('short gaps stay in the same letter', () {
       final k = keyer(en);
       var t = press(k, ms(0), 100);
-      t = press(k, t + ms(199), 100);
+      t = press(k, t + ms(299), 100);
       expect(k.lastGap!.kind, GapKind.sameLetter);
       expect(buffer.currentSymbols, '..');
     });
 
-    test('English: letter at 2 units, word at 5 units', () {
+    test('English: letter at 3 units, word at 7 units', () {
       final k = keyer(en);
       final t = press(k, ms(0), 100);
-      expect(k.timeUntilNextCommit(t), ms(200));
-      expect(k.idle(t + ms(199)), isFalse);
-      expect(k.idle(t + ms(200)), isTrue);
+      expect(k.timeUntilNextCommit(t), ms(300));
+      expect(k.idle(t + ms(299)), isFalse);
+      expect(k.idle(t + ms(300)), isTrue);
       expect(buffer.currentSymbols, '');
-      expect(k.timeUntilNextCommit(t + ms(200)), ms(300));
-      expect(k.idle(t + ms(500)), isTrue);
+      expect(k.timeUntilNextCommit(t + ms(300)), ms(400));
+      expect(k.idle(t + ms(700)), isTrue);
       expect(buffer.trailingBreak, MorseBreak.word);
-      expect(k.timeUntilNextCommit(t + ms(500)), isNull);
+      expect(k.timeUntilNextCommit(t + ms(700)), isNull);
     });
 
-    test('Korean: jamo at 2, syllable at 4, word at 6 units', () {
+    test('Korean: jamo at 3, syllable at 5, word at 7 units', () {
       final k = keyer(ko);
       final t = press(k, ms(0), 100);
-      k.idle(t + ms(200));
+      k.idle(t + ms(300));
       expect(buffer.trailingBreak, isNull);
       expect(buffer.currentSymbols, '');
-      k.idle(t + ms(400));
+      k.idle(t + ms(500));
       expect(buffer.trailingBreak, MorseBreak.syllable);
-      k.idle(t + ms(599));
+      k.idle(t + ms(699));
       expect(buffer.trailingBreak, MorseBreak.syllable);
-      k.idle(t + ms(600));
+      k.idle(t + ms(700));
       expect(buffer.trailingBreak, MorseBreak.word);
     });
 
     test('a late key press catches up on missed commits', () {
       final k = keyer(ko);
       final t = press(k, ms(0), 100);
-      press(k, t + ms(450), 100);
+      press(k, t + ms(550), 100);
       expect(k.lastGap!.kind, GapKind.syllable);
       expect(buffer.toMorseString(ko), '.     .');
     });
@@ -192,6 +202,47 @@ void main() {
     });
   });
 
+  for (final language in [en, ko]) {
+    test('default ${language.name} word space starts at 840ms', () {
+      final buffer = MorseBuffer();
+      final k = MorseKeyer(
+        buffer: buffer,
+        timing: const MorseTiming(),
+        language: language,
+      );
+      final released = press(k, ms(0), 120);
+      k.idle(released + ms(839));
+      expect(buffer.trailingBreak, isNot(MorseBreak.word));
+      expect(k.timeUntilNextCommit(released + ms(839)), ms(1));
+      expect(k.idle(released + ms(840)), isTrue);
+      expect(buffer.trailingBreak, MorseBreak.word);
+    });
+  }
+
+  test('input gap percentage scales all commits but not presses', () {
+    const timing = MorseTiming(wpm: 10, inputGapPercent: 150);
+    final buffer = MorseBuffer();
+    final k = MorseKeyer(buffer: buffer, timing: timing, language: ko);
+    final released = press(k, ms(0), 240);
+    expect(k.lastPress!.kind, PressKind.dash);
+    expect(timing.units(7), ms(840));
+
+    expect(k.timeUntilNextCommit(released), ms(540));
+    expect(k.idle(released + ms(539)), isFalse);
+    expect(k.idle(released + ms(540)), isTrue);
+    expect(buffer.currentSymbols, isEmpty);
+    expect(k.timeUntilNextCommit(released + ms(540)), ms(360));
+    expect(k.idle(released + ms(899)), isFalse);
+    expect(k.idle(released + ms(900)), isTrue);
+    expect(buffer.trailingBreak, MorseBreak.syllable);
+    expect(k.timeUntilNextCommit(released + ms(900)), ms(360));
+    expect(k.idle(released + ms(1259)), isFalse);
+    expect(k.idle(released + ms(1260)), isTrue);
+    expect(buffer.trailingBreak, MorseBreak.word);
+
+    expect(timing.copyWith(wpm: 12).wordGapBoundary, ms(1050));
+  });
+
   group('decodeBuffer', () {
     String fakeDecode(String morse) => switch (morse) {
       '. -' => 'A',
@@ -210,6 +261,17 @@ void main() {
       }
       b.addBreak(MorseBreak.word);
       expect(decodeBuffer(b, en, fakeDecode), 'AB? ');
+    });
+
+    test('keeps the word space while the next letter is keyed', () {
+      final b = MorseBuffer()
+        ..addSymbol('.')
+        ..addSymbol('-')
+        ..addBreak(MorseBreak.word)
+        ..addSymbol('-');
+      expect(b.trailingBreak, isNull);
+      expect(b.lastCommittedBreak, MorseBreak.word);
+      expect(decodeBuffer(b, en, fakeDecode), 'A ');
     });
 
     test('decodes Korean per syllable', () {

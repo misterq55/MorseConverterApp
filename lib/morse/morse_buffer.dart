@@ -1,12 +1,12 @@
 import '../native/morse_converter.dart';
+import 'morse_units.dart';
 
 enum MorseBreak { syllable, word }
 
 /// Holds keyed input as letters and breaks, and renders it in the native
 /// library's string format.
 ///
-/// Format: symbols separated by 1 space, letters by 3, Korean syllables by 5,
-/// and words by 7.
+/// Format: one space per unit of the standard gaps in [MorseUnits].
 class MorseBuffer {
   final List<Object> _tokens = [];
   String _current = '';
@@ -16,8 +16,12 @@ class MorseBuffer {
 
   bool get isEmpty => _tokens.isEmpty && _current.isEmpty;
 
-  MorseBreak? get trailingBreak {
-    if (_current.isNotEmpty || _tokens.isEmpty) return null;
+  MorseBreak? get trailingBreak =>
+      _current.isNotEmpty ? null : lastCommittedBreak;
+
+  /// Break after the last committed letter, ignoring the letter being keyed.
+  MorseBreak? get lastCommittedBreak {
+    if (_tokens.isEmpty) return null;
     final last = _tokens.last;
     return last is MorseBreak ? last : null;
   }
@@ -113,16 +117,29 @@ class MorseBuffer {
 
   /// Renders the buffer in the native library's format, without trailing gaps.
   String toMorseString(MorseLanguage language, {bool includeCurrent = true}) {
-    final syllableGap = language == MorseLanguage.korean ? '     ' : '   ';
     return words(language, includeCurrent: includeCurrent)
         .map(
           (word) => word
-              .map((group) => group.map(formatLetter).join('   '))
-              .join(syllableGap),
+              .map(
+                (group) =>
+                    group.map(formatLetter).join(gapAfter(null, language)),
+              )
+              .join(gapAfter(MorseBreak.syllable, language)),
         )
-        .join('       ');
+        .join(gapAfter(MorseBreak.word, language));
   }
 
+  /// Spaces after a letter followed by [kind], or by another letter if null.
+  /// English has no syllables, so a syllable break uses the letter gap.
+  static String gapAfter(MorseBreak? kind, MorseLanguage language) =>
+      MorseUnits.spaces(switch (kind) {
+        MorseBreak.word => MorseUnits.wordGap,
+        MorseBreak.syllable when language == MorseLanguage.korean =>
+          MorseUnits.syllableGap,
+        _ => MorseUnits.letterGap,
+      });
+
   /// `.-` → `. -`
-  static String formatLetter(String code) => code.split('').join(' ');
+  static String formatLetter(String code) =>
+      code.split('').join(MorseUnits.spaces(MorseUnits.symbolGap));
 }

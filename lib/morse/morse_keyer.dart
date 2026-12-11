@@ -99,9 +99,9 @@ class MorseKeyer {
   Duration? timeUntilNextCommit(Duration now) {
     final last = _lastInputAt;
     if (!autoCommit || _downAt != null || last == null) return null;
-    final next = _nextBoundaryUnits();
+    final next = _nextBoundary();
     if (next == null) return null;
-    final remaining = last + timing.units(next) - now;
+    final remaining = last + next - now;
     return remaining.isNegative ? Duration.zero : remaining;
   }
 
@@ -142,11 +142,11 @@ class MorseKeyer {
     _gapStage = GapKind.sameLetter;
   }
 
-  double? _nextBoundaryUnits() => switch (_gapStage) {
-    GapKind.sameLetter => timing.letterGapBoundaryUnits,
+  Duration? _nextBoundary() => switch (_gapStage) {
+    GapKind.sameLetter => timing.letterGapBoundary,
     GapKind.letter when language == MorseLanguage.korean =>
-      timing.syllableGapBoundaryUnits,
-    GapKind.letter || GapKind.syllable => timing.wordGapBoundaryUnits(language),
+      timing.syllableGapBoundary,
+    GapKind.letter || GapKind.syllable => timing.wordGapBoundary,
     GapKind.word => null,
   };
 
@@ -154,11 +154,10 @@ class MorseKeyer {
     final last = _lastInputAt;
     if (last == null) return false;
     final gap = now - last;
-    final units = timing.toUnits(gap);
     var changed = false;
     if (autoCommit) {
-      double? next;
-      while ((next = _nextBoundaryUnits()) != null && units >= next!) {
+      Duration? next;
+      while ((next = _nextBoundary()) != null && gap >= next!) {
         _gapStage = _advance(_gapStage);
         changed |= switch (_gapStage) {
           GapKind.letter => buffer.commitLetter(),
@@ -168,7 +167,7 @@ class MorseKeyer {
         };
       }
     }
-    if (record) lastGap = GapInfo(gap, units, _classifyGap(units));
+    if (record) lastGap = GapInfo(gap, timing.toUnits(gap), _classifyGap(gap));
     return changed;
   }
 
@@ -179,13 +178,12 @@ class MorseKeyer {
     GapKind.word => GapKind.word,
   };
 
-  GapKind _classifyGap(double units) {
-    if (units >= timing.wordGapBoundaryUnits(language)) return GapKind.word;
-    if (language == MorseLanguage.korean &&
-        units >= timing.syllableGapBoundaryUnits) {
+  GapKind _classifyGap(Duration gap) {
+    if (gap >= timing.wordGapBoundary) return GapKind.word;
+    if (language == MorseLanguage.korean && gap >= timing.syllableGapBoundary) {
       return GapKind.syllable;
     }
-    if (units >= timing.letterGapBoundaryUnits) return GapKind.letter;
+    if (gap >= timing.letterGapBoundary) return GapKind.letter;
     return GapKind.sameLetter;
   }
 }

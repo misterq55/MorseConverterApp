@@ -6,6 +6,7 @@ import 'app_settings.dart';
 Future<void> showSettingsSheet(BuildContext context, AppSettings settings) {
   return showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
     showDragHandle: true,
     builder: (context) => ListenableBuilder(
       listenable: settings,
@@ -24,7 +25,7 @@ class _SettingsSheet extends StatelessWidget {
     final timing = settings.timing;
     final theme = Theme.of(context);
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -71,6 +72,24 @@ class _SettingsSheet extends StatelessWidget {
               ],
               selected: {settings.autoCommit},
               onSelectionChanged: (s) => settings.autoCommit = s.first,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              '자동 확정 간격: ${timing.inputGapPercent}%',
+              style: theme.textTheme.titleSmall,
+            ),
+            Slider(
+              value: timing.inputGapPercent.toDouble(),
+              min: MorseTiming.minInputGapPercent.toDouble(),
+              max: MorseTiming.maxInputGapPercent.toDouble(),
+              divisions:
+                  (MorseTiming.maxInputGapPercent -
+                      MorseTiming.minInputGapPercent) ~/
+                  25,
+              label: '${timing.inputGapPercent}%',
+              onChanged: settings.autoCommit
+                  ? (v) => settings.inputGapPercent = v.round()
+                  : null,
             ),
           ],
         ),
