@@ -34,7 +34,7 @@ class _SettingsSheet extends StatelessWidget {
             Text('설정', style: theme.textTheme.titleLarge),
             const SizedBox(height: 16),
             Text(
-              '속도: ${timing.wpm} WPM (1단위 ${timing.unit.inMilliseconds}ms)',
+              '입력 속도: ${timing.wpm} WPM (1단위 ${timing.unit.inMilliseconds}ms)',
               style: theme.textTheme.titleSmall,
             ),
             Slider(
@@ -44,6 +44,19 @@ class _SettingsSheet extends StatelessWidget {
               divisions: MorseTiming.maxWpm - MorseTiming.minWpm,
               label: '${timing.wpm}',
               onChanged: (v) => settings.wpm = v.round(),
+            ),
+            Text(
+              '재생 속도: ${settings.outputWpm} WPM '
+              '(1단위 ${1200 ~/ settings.outputWpm}ms)',
+              style: theme.textTheme.titleSmall,
+            ),
+            Slider(
+              value: settings.outputWpm.toDouble(),
+              min: MorseTiming.minWpm.toDouble(),
+              max: MorseTiming.maxWpm.toDouble(),
+              divisions: MorseTiming.maxWpm - MorseTiming.minWpm,
+              label: '${settings.outputWpm}',
+              onChanged: (v) => settings.outputWpm = v.round(),
             ),
             const SizedBox(height: 8),
             Text('입력 방식', style: theme.textTheme.titleSmall),

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../morse/morse_timing.dart';
 import '../native/morse_converter.dart';
+import '../output/morse_output.dart';
 
 enum KeyInputMethod { singleKey, twoButtons }
 
@@ -18,8 +19,12 @@ class AppSettings extends ChangeNotifier {
   static const _inputMethodKey = 'morse.inputMethod';
   static const _autoCommitKey = 'morse.autoCommit';
   static const _languageKey = 'morse.language';
+  static const _outputWpmKey = 'morse.outputWpm';
+  static const _outputsKey = 'morse.outputs';
   static const _keys = {
     _wpmKey,
+    _outputWpmKey,
+    _outputsKey,
     _gapKey,
     _inputMethodKey,
     _autoCommitKey,
@@ -33,6 +38,9 @@ class AppSettings extends ChangeNotifier {
   static final _inputMethodsById = {
     for (final method in KeyInputMethod.values) method.name: method,
   };
+  static final _outputsById = {
+    for (final kind in MorseOutputKind.values) kind.name: kind,
+  };
 
   final SharedPreferencesAsync? _preferences;
   Future<void> _pendingWrite = Future<void>.value();
@@ -41,6 +49,8 @@ class AppSettings extends ChangeNotifier {
   KeyInputMethod _inputMethod = KeyInputMethod.singleKey;
   bool _autoCommit = true;
   MorseLanguage _language = MorseLanguage.english;
+  int _outputWpm = MorseTiming.defaultWpm;
+  Set<MorseOutputKind> _outputs = {MorseOutputKind.sound};
 
   static Future<AppSettings> load({SharedPreferencesAsync? preferences}) async {
     final store = preferences ?? SharedPreferencesAsync();
@@ -54,11 +64,7 @@ class AppSettings extends ChangeNotifier {
       return settings;
     }
 
-    final wpm = _read<int>(
-      values,
-      _wpmKey,
-      (value) => value >= MorseTiming.minWpm && value <= MorseTiming.maxWpm,
-    );
+    final wpm = _read<int>(values, _wpmKey, _isValidWpm);
     final gap = _read<int>(
       values,
       _gapKey,
@@ -85,8 +91,21 @@ class AppSettings extends ChangeNotifier {
     settings._autoCommit =
         _read<bool>(values, _autoCommitKey) ?? settings._autoCommit;
     settings._language = _languagesById[languageId] ?? settings._language;
+    settings._outputWpm =
+        _read<int>(values, _outputWpmKey, _isValidWpm) ?? settings._outputWpm;
+    final outputIds = _read<List<Object?>>(
+      values,
+      _outputsKey,
+      (ids) => ids.every(_outputsById.containsKey),
+    );
+    if (outputIds != null) {
+      settings._outputs = {for (final id in outputIds) _outputsById[id]!};
+    }
     return settings;
   }
+
+  static bool _isValidWpm(int value) =>
+      value >= MorseTiming.minWpm && value <= MorseTiming.maxWpm;
 
   static T? _read<T>(
     Map<String, Object?> values,
@@ -118,6 +137,10 @@ class AppSettings extends ChangeNotifier {
   KeyInputMethod get inputMethod => _inputMethod;
   bool get autoCommit => _autoCommit;
   MorseLanguage get language => _language;
+
+  /// Playback speed, separate from the input [timing].
+  int get outputWpm => _outputWpm;
+  Set<MorseOutputKind> get outputs => Set.unmodifiable(_outputs);
 
   set wpm(int value) {
     final timing = _timing.copyWith(wpm: value);
@@ -156,6 +179,25 @@ class AppSettings extends ChangeNotifier {
       (entry) => entry.value == value,
     );
     _save((store) => store.setString(_languageKey, id.key));
+    notifyListeners();
+  }
+
+  set outputWpm(int value) {
+    final wpm = value.clamp(MorseTiming.minWpm, MorseTiming.maxWpm);
+    if (wpm == _outputWpm) return;
+    _outputWpm = wpm;
+    _save((store) => store.setInt(_outputWpmKey, wpm));
+    notifyListeners();
+  }
+
+  set outputs(Set<MorseOutputKind> value) {
+    if (setEquals(value, _outputs)) return;
+    _outputs = {...value};
+    final ids = [
+      for (final kind in MorseOutputKind.values)
+        if (value.contains(kind)) kind.name,
+    ];
+    _save((store) => store.setStringList(_outputsKey, ids));
     notifyListeners();
   }
 }

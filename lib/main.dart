@@ -149,7 +149,11 @@ class _MorseHomePageState extends State<MorseHomePage> {
               index: _mode.index,
               children: [
                 InputMode(converter: converter, settings: _settings),
-                PlaybackMode(converter: converter, settings: _settings),
+                PlaybackMode(
+                  converter: converter,
+                  settings: _settings,
+                  active: _mode == _Mode.playback,
+                ),
               ],
             ),
           ),

@@ -1,11 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:morse_converter/morse/morse_timing.dart';
 import 'package:morse_converter/native/morse_converter.dart';
+import 'package:morse_converter/output/morse_output.dart';
 import 'package:morse_converter/ui/app_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  test('restores all five settings in a new instance', () async {
+  test('restores all settings in a new instance', () async {
     final preferences = _MemoryPreferences();
     final settings = await AppSettings.load(preferences: preferences);
     expect(settings.language, MorseLanguage.english);
@@ -15,7 +16,9 @@ void main() {
       ..inputGapPercent = 150
       ..inputMethod = KeyInputMethod.twoButtons
       ..autoCommit = false
-      ..language = MorseLanguage.korean;
+      ..language = MorseLanguage.korean
+      ..outputWpm = 20
+      ..outputs = {MorseOutputKind.torch, MorseOutputKind.vibration};
     settings.dispose();
     await pumpEventQueue();
 
@@ -27,6 +30,12 @@ void main() {
     expect(restored.inputMethod, KeyInputMethod.twoButtons);
     expect(restored.autoCommit, isFalse);
     expect(restored.language, MorseLanguage.korean);
+    expect(restored.outputWpm, 20);
+    expect(restored.timing.wpm, isNot(restored.outputWpm));
+    expect(restored.outputs, {
+      MorseOutputKind.vibration,
+      MorseOutputKind.torch,
+    });
   });
 
   test('an invalid setting falls back without discarding valid ones', () async {
@@ -37,6 +46,8 @@ void main() {
         'morse.inputMethod': 'unknown',
         'morse.autoCommit': false,
         'morse.language': 'unsupported',
+        'morse.outputWpm': 31,
+        'morse.outputs': ['sound', 'laser'],
       });
     final settings = await AppSettings.load(preferences: preferences);
     addTearDown(settings.dispose);
@@ -46,6 +57,8 @@ void main() {
     expect(settings.inputMethod, KeyInputMethod.singleKey);
     expect(settings.autoCommit, isFalse);
     expect(settings.language, MorseLanguage.english);
+    expect(settings.outputWpm, MorseTiming.defaultWpm);
+    expect(settings.outputs, {MorseOutputKind.sound});
   });
 }
 
@@ -67,4 +80,8 @@ class _MemoryPreferences extends Fake implements SharedPreferencesAsync {
 
   @override
   Future<void> setString(String key, String value) async => values[key] = value;
+
+  @override
+  Future<void> setStringList(String key, List<String> value) async =>
+      values[key] = value;
 }
