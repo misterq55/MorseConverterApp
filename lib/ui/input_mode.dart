@@ -51,6 +51,13 @@ class _InputModeState extends State<InputMode> {
   }
 
   void _onSettingsChanged() {
+    if (_keyer.language != _settings.language) {
+      _keyer
+        ..cancelPress()
+        ..clear();
+      _activePointer = null;
+      _pressedSymbol = null;
+    }
     _keyer
       ..timing = _settings.timing
       ..language = _settings.language
