@@ -16,7 +16,6 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
-import android.view.WindowManager
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -56,7 +55,6 @@ class MorseOutput(private val activity: Activity, messenger: BinaryMessenger) :
                     ?.map { it.toLong() }?.toLongArray() ?: LongArray(0)
                 stop()
                 if (pattern.isNotEmpty()) {
-                    keepScreenOn(true)
                     if (call.argument<Boolean>("vibration") == true) vibrate(pattern)
                     if (call.argument<Boolean>("torch") == true) flashTorch(pattern)
                     if (call.argument<Boolean>("sound") == true) {
@@ -67,7 +65,6 @@ class MorseOutput(private val activity: Activity, messenger: BinaryMessenger) :
             }
             "finish" -> {
                 // The pattern has ended; let buffered sound drain on its own.
-                keepScreenOn(false)
                 result.success(null)
             }
             "stop" -> {
@@ -106,17 +103,6 @@ class MorseOutput(private val activity: Activity, messenger: BinaryMessenger) :
         vibrator?.cancel()
         torchHandler.removeCallbacksAndMessages(null)
         torchHandler.post { setTorch(false) }
-        keepScreenOn(false)
-    }
-
-    private fun keepScreenOn(on: Boolean) {
-        activity.runOnUiThread {
-            if (on) {
-                activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            } else {
-                activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            }
-        }
     }
 
     private fun vibrate(pattern: LongArray) {

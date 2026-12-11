@@ -49,3 +49,6 @@ app.*.map.json
 
 # Native handoff bundle (delivered via the C++ project's GitHub Release)
 /dist/
+
+# Copied release APKs for device installs
+/apk/

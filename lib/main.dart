@@ -1,5 +1,6 @@
 import 'dart:ffi';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'native/morse_converter.dart';
@@ -10,6 +11,7 @@ import 'ui/settings_sheet.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   final settings = await AppSettings.load();
   runApp(MyApp(settings: settings));
 }
